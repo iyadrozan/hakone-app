@@ -3,7 +3,8 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\Owner\StorePropertyRequest;
+use App\Http\Requests\Owner\UpdatePropertyRequest;
 
 class PropertyController extends Controller
 {
@@ -11,13 +12,13 @@ class PropertyController extends Controller
 
     public function create(): void {}
 
-    public function store(Request $request): void {}
+    public function store(StorePropertyRequest $request): void {}
 
     public function show(string $id): void {}
 
     public function edit(string $id): void {}
 
-    public function update(Request $request, string $id): void {}
+    public function update(UpdatePropertyRequest $request, string $id): void {}
 
     public function destroy(string $id): void {}
 }

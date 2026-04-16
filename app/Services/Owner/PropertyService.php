@@ -2,13 +2,19 @@
 
 namespace App\Services\Owner;
 
+use App\Models\Property;
+use Illuminate\Database\Eloquent\Collection;
+
 class PropertyService
 {
     /**
-     * Create a new class instance.
+     * @return Collection<int, Property>
      */
-    public function __construct()
+    public function getAllByOwner(int|string $ownerId): Collection
     {
-        //
+        return Property::query()
+            ->byOwner($ownerId)
+            ->latest('id')
+            ->get();
     }
 }
