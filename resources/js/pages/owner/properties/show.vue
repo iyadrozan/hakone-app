@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import { ArrowLeft, Building2, DoorClosed, MapPinned, Pencil, Users } from 'lucide-vue-next'
+import { ArrowLeft, Building2, DoorClosed, MapPinned, Pencil, UserRound, Users } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
 import owner from '@/routes/owner'
 import { Button } from '@/components/ui/button'
@@ -84,6 +84,12 @@ const coverImageUrl = computed(() => {
                     <Button variant="secondary" class="w-full sm:w-auto">
                         <DoorClosed class="mr-2 h-4 w-4" />
                         Kelola Units
+                    </Button>
+                </Link>
+                <Link :href="owner.properties.renters.index.url(property.id)" class="inline-flex">
+                    <Button variant="secondary" class="w-full sm:w-auto">
+                        <UserRound class="mr-2 h-4 w-4" />
+                        Kelola Penyewa
                     </Button>
                 </Link>
                 <Link :href="owner.properties.edit.url(property.id)" class="inline-flex">
