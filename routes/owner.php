@@ -14,4 +14,6 @@ Route::middleware(['auth', 'owner'])
         Route::resource('properties.renters', Owner\RenterController::class)->except(['destroy']);
         Route::post('properties/{property}/renters/{renter}/checkout', [Owner\RenterController::class, 'checkout'])
             ->name('properties.renters.checkout');
+        Route::resource('properties.transactions', Owner\TransactionController::class)
+            ->only(['index', 'create', 'store']);
     });

@@ -2,13 +2,6 @@
 
 namespace App\Services\Payment;
 
-class MidtransService
-{
-    /**
-     * Create a new class instance.
-     */
-    public function __construct()
-    {
-        //
-    }
-}
+use App\Services\MidtransService as BaseMidtransService;
+
+class MidtransService extends BaseMidtransService {}

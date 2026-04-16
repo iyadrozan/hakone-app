@@ -1,0 +1,149 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Head, Link, useForm } from '@inertiajs/vue3'
+import { ChevronRight, LoaderCircle } from 'lucide-vue-next'
+import OwnerLayout from '@/layouts/owner.vue'
+import owner from '@/routes/owner'
+import transactions from '@/routes/owner/properties/transactions'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+
+defineOptions({
+    layout: OwnerLayout,
+})
+
+interface PropertyItem { id: number; name: string }
+interface RenterOption { id: number; name?: string | null; email?: string | null; unit?: { id: number; name: string } | null }
+
+const props = defineProps<{
+    property: PropertyItem
+    renters: RenterOption[]
+    selectedRenterId?: number | null
+}>()
+
+const currentDate = new Date()
+const form = useForm({
+    renter_id: props.selectedRenterId ? String(props.selectedRenterId) : '',
+    amount: '',
+    month: String(1),
+    year: String(currentDate.getFullYear()),
+    due_date: currentDate.toISOString().slice(0, 10),
+    notes: '',
+})
+
+const monthOptions = [
+    { value: '1', label: 'Januari' },
+    { value: '2', label: 'Februari' },
+    { value: '3', label: 'Maret' },
+    { value: '4', label: 'April' },
+    { value: '5', label: 'Mei' },
+    { value: '6', label: 'Juni' },
+    { value: '7', label: 'Juli' },
+    { value: '8', label: 'Agustus' },
+    { value: '9', label: 'September' },
+    { value: '10', label: 'Oktober' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'Desember' },
+] as const
+
+const selectedRenter = computed(() => props.renters.find((renter) => String(renter.id) === form.renter_id) ?? null)
+const formattedAmount = computed(() => (form.amount ? `Rp ${Number(form.amount).toLocaleString('id-ID')}` : 'Rp 0'))
+
+const submit = () => {
+    form.transform((data) => ({
+        ...data,
+        renter_id: Number(data.renter_id),
+        amount: Number(data.amount),
+        month: Number(data.month),
+        year: Number(data.year),
+    })).post(transactions.store.url(props.property.id), {
+        preserveScroll: true,
+    })
+}
+</script>
+
+<template>
+    <Head :title="`Buat Tagihan - ${property.name}`" />
+
+    <section class="space-y-6">
+        <nav class="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            <Link :href="owner.properties.index.url()" class="transition hover:text-ocean-600">Properties</Link>
+            <ChevronRight class="h-4 w-4 text-slate-300" />
+            <Link :href="owner.properties.show.url(property.id)" class="transition hover:text-ocean-600">{{ property.name }}</Link>
+            <ChevronRight class="h-4 w-4 text-slate-300" />
+            <Link :href="transactions.index.url(property.id)" class="transition hover:text-ocean-600">Tagihan</Link>
+            <ChevronRight class="h-4 w-4 text-slate-300" />
+            <span class="font-medium text-slate-900">Buat Tagihan</span>
+        </nav>
+
+        <div class="space-y-2">
+            <p class="text-sm font-semibold uppercase tracking-[0.28em] text-ocean-600">Invoice Baru</p>
+            <h2 class="text-3xl font-semibold tracking-tight text-slate-950">Buat Tagihan untuk {{ property.name }}</h2>
+        </div>
+
+        <Card class="p-6">
+            <form class="space-y-6" @submit.prevent="submit">
+                <div class="grid gap-6 lg:grid-cols-2">
+                    <div class="space-y-2 lg:col-span-2">
+                        <Label for="renter_id">Pilih Penyewa</Label>
+                        <Select id="renter_id" v-model="form.renter_id">
+                            <option value="">Pilih penyewa aktif</option>
+                            <option v-for="renter in renters" :key="renter.id" :value="String(renter.id)">
+                                {{ renter.name }}<span v-if="renter.unit"> - {{ renter.unit.name }}</span>
+                            </option>
+                        </Select>
+                        <p v-if="selectedRenter" class="text-sm text-slate-500">
+                            {{ selectedRenter.email }}<span v-if="selectedRenter.unit"> • Unit {{ selectedRenter.unit.name }}</span>
+                        </p>
+                        <p v-if="form.errors.renter_id" class="text-sm text-red-600">{{ form.errors.renter_id }}</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <Label for="amount">Jumlah Tagihan</Label>
+                        <Input id="amount" v-model="form.amount" type="number" min="0" placeholder="1500000" />
+                        <p class="text-sm text-slate-500">{{ formattedAmount }}</p>
+                        <p v-if="form.errors.amount" class="text-sm text-red-600">{{ form.errors.amount }}</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <Label for="due_date">Jatuh Tempo</Label>
+                        <Input id="due_date" v-model="form.due_date" type="date" />
+                        <p v-if="form.errors.due_date" class="text-sm text-red-600">{{ form.errors.due_date }}</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <Label for="month">Bulan Tagihan</Label>
+                        <Select id="month" v-model="form.month">
+                            <option v-for="month in monthOptions" :key="month.value" :value="month.value">{{ month.label }}</option>
+                        </Select>
+                        <p v-if="form.errors.month" class="text-sm text-red-600">{{ form.errors.month }}</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <Label for="year">Tahun Tagihan</Label>
+                        <Input id="year" v-model="form.year" type="number" min="2024" step="1" />
+                        <p v-if="form.errors.year" class="text-sm text-red-600">{{ form.errors.year }}</p>
+                    </div>
+
+                    <div class="space-y-2 lg:col-span-2">
+                        <Label for="notes">Catatan</Label>
+                        <Textarea id="notes" v-model="form.notes" placeholder="Opsional" :rows="4" />
+                        <p v-if="form.errors.notes" class="text-sm text-red-600">{{ form.errors.notes }}</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-col-reverse gap-3 border-t border-slate-200 pt-6 sm:flex-row sm:justify-end">
+                    <Link :href="transactions.index.url(property.id)"><Button type="button" variant="outline">Batal</Button></Link>
+                    <Button type="submit" :disabled="form.processing">
+                        <LoaderCircle v-if="form.processing" class="mr-2 h-4 w-4 animate-spin" />
+                        {{ form.processing ? 'Menyimpan...' : 'Simpan Tagihan' }}
+                    </Button>
+                </div>
+            </form>
+        </Card>
+    </section>
+</template>

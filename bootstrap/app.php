@@ -32,6 +32,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'renter' => EnsureIsRenter::class,
         ]);
 
+        $middleware->preventRequestForgery(except: [
+            'webhook/midtrans',
+        ]);
+
         $middleware->web(append: [
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

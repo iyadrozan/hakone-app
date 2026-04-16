@@ -47,6 +47,8 @@ class HandleInertiaRequests extends Middleware
                 'warning' => fn (): ?string => $request->session()->get('warning'),
                 'status' => fn (): ?string => $request->session()->get('status'),
             ],
+            'snap_url' => config('midtrans.snap_url'),
+            'midtrans_client_key' => config('midtrans.client_key'),
         ];
     }
 }

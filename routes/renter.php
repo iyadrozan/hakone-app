@@ -10,5 +10,7 @@ Route::middleware(['auth', 'renter'])
     ->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
-        Route::get('/payments/{id}', [PaymentController::class, 'show'])->name('payments.show');
+        Route::get('/payments/{transaction}', [PaymentController::class, 'show'])->name('payments.show');
+        Route::get('/payments/{transaction}/snap-token', [PaymentController::class, 'getSnapToken'])->name('payments.snap-token');
+        Route::post('/payments/{transaction}/sync-status', [PaymentController::class, 'syncStatus'])->name('payments.sync-status');
     });
