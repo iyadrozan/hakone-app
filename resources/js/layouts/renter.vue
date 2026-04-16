@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
 import type { Auth } from '@/types'
+import FlashMessage from '@/components/shared/FlashMessage.vue'
 
 defineProps<{
     title?: string
@@ -16,6 +17,8 @@ const user = computed(() => page.props.auth.user)
 
 <template>
     <div class="min-h-screen bg-stone-50">
+        <FlashMessage />
+
         <div class="border-b bg-white px-6 py-4">
             <div class="mx-auto flex max-w-5xl items-start justify-between gap-6">
                 <div>

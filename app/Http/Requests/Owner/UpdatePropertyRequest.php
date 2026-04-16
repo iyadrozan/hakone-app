@@ -11,10 +11,12 @@ class UpdatePropertyRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        $user = $this->user();
         $property = $this->route('property');
 
-        return $this->user()->isOwner()
-            && $property->owner_id === $this->user()->id;
+        return $user?->isOwner() === true
+            && $property instanceof Property
+            && $property->owner_id === $user->id;
     }
 
     protected function prepareForValidation(): void

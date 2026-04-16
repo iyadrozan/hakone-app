@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FlashMessage from '@/components/shared/FlashMessage.vue'
+
 defineProps<{
     title?: string
     description?: string
@@ -7,6 +9,7 @@ defineProps<{
 
 <template>
     <div class="min-h-screen bg-background">
+        <FlashMessage />
         <div class="mx-auto flex min-h-screen w-full max-w-6xl items-center justify-center px-6 py-12">
             <div class="grid w-full overflow-hidden rounded-3xl border border-border bg-card shadow-xl lg:grid-cols-[1.1fr_0.9fr]">
                 <div class="hidden bg-gradient-to-br from-ocean-600 via-ocean-500 to-ocean-700 p-10 text-white lg:flex lg:flex-col lg:justify-between">
