@@ -3,7 +3,7 @@ import { Head, Link } from '@inertiajs/vue3'
 import { ChevronRight, FilePlus2, ReceiptText } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
 import owner from '@/routes/owner'
-import transactions from '@/routes/owner/properties/transactions'
+import transactionRoutes from '@/routes/owner/properties/transactions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -54,7 +54,7 @@ const statusClass = (status: TransactionItem['status']) => ({ pending: 'bg-amber
                 <p class="text-sm font-semibold uppercase tracking-[0.28em] text-ocean-600">Billing</p>
                 <h2 class="text-3xl font-semibold tracking-tight text-slate-950">Tagihan — {{ property.name }}</h2>
             </div>
-            <Link :href="transactions.create.url(property.id)"><Button><FilePlus2 class="mr-2 h-4 w-4" />Buat Tagihan</Button></Link>
+            <Link :href="transactionRoutes.create.url(property.id)"><Button><FilePlus2 class="mr-2 h-4 w-4" />Buat Tagihan</Button></Link>
         </div>
 
         <Card v-if="transactions.length > 0" class="overflow-hidden border border-slate-200 shadow-sm">
@@ -96,7 +96,7 @@ const statusClass = (status: TransactionItem['status']) => ({ pending: 'bg-amber
             <h3 class="mt-6 text-xl font-semibold text-slate-900">Belum ada tagihan</h3>
             <p class="mx-auto mt-3 max-w-lg text-sm leading-6 text-slate-600">Buat invoice pertama untuk penyewa aktif di property ini agar pembayaran bisa ditagihkan lewat Midtrans.</p>
             <div class="mt-8 flex justify-center">
-                <Link :href="transactions.create.url(property.id)"><Button><FilePlus2 class="mr-2 h-4 w-4" />Buat Tagihan Pertama</Button></Link>
+                <Link :href="transactionRoutes.create.url(property.id)"><Button><FilePlus2 class="mr-2 h-4 w-4" />Buat Tagihan Pertama</Button></Link>
             </div>
         </Card>
     </section>

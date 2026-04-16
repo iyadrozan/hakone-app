@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
-import { ArrowLeft, Building2, DoorClosed, MapPinned, Pencil, UserRound, Users } from 'lucide-vue-next'
+import { ArrowLeft, Building2, DoorClosed, MapPinned, Pencil, ReceiptText, UserRound, Users } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
 import owner from '@/routes/owner'
+import transactions from '@/routes/owner/properties/transactions'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -73,7 +74,7 @@ const coverImageUrl = computed(() => {
                 </p>
             </div>
 
-            <div class="flex flex-col gap-3 sm:flex-row">
+            <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end">
                 <Link :href="owner.properties.index.url()" class="inline-flex">
                     <Button variant="outline" class="w-full sm:w-auto">
                         <ArrowLeft class="mr-2 h-4 w-4" />
@@ -90,6 +91,12 @@ const coverImageUrl = computed(() => {
                     <Button variant="secondary" class="w-full sm:w-auto">
                         <UserRound class="mr-2 h-4 w-4" />
                         Kelola Penyewa
+                    </Button>
+                </Link>
+                <Link :href="transactions.index.url(property.id)" class="inline-flex">
+                    <Button variant="secondary" class="w-full sm:w-auto">
+                        <ReceiptText class="mr-2 h-4 w-4" />
+                        Kelola Tagihan
                     </Button>
                 </Link>
                 <Link :href="owner.properties.edit.url(property.id)" class="inline-flex">
