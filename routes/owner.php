@@ -10,4 +10,5 @@ Route::middleware(['auth', 'owner'])
         Route::get('/dashboard', [Owner\DashboardController::class, 'index'])->name('dashboard');
 
         Route::resource('properties', Owner\PropertyController::class);
+        Route::resource('properties.units', Owner\UnitController::class)->except(['show']);
     });
