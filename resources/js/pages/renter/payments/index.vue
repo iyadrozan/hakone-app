@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Head, router, usePage } from '@inertiajs/vue3'
-import { AlertCircle, Building2, CalendarClock, CreditCard, LoaderCircle, MapPinned } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Head, Link, router, usePage } from '@inertiajs/vue3'
+import { AlertCircle, ArrowRight, Building2, CalendarClock, CreditCard, LoaderCircle, MapPinned, Search } from 'lucide-vue-next'
 import RenterLayout from '@/layouts/renter.vue'
 import payments from '@/routes/renter/payments'
 import { Badge } from '@/components/ui/badge'
@@ -57,14 +57,23 @@ declare global {
 
 const props = defineProps<{
     transactions: TransactionItem[]
+    filters: {
+        search: string | null
+        status: 'pending' | 'paid' | 'overdue' | 'cancelled' | null
+    }
 }>()
 
 const page = usePage<{ snap_url?: string | null; midtrans_client_key?: string | null }>()
 const isLoading = ref<number | null>(null)
 const feedback = ref<{ type: 'success' | 'warning' | 'error'; message: string } | null>(null)
+const search = ref(props.filters.search ?? '')
+const statusFilter = ref(props.filters.status ?? '')
 let snapScriptPromise: Promise<void> | null = null
+let searchDebounce: ReturnType<typeof setTimeout> | null = null
 
 const hasTransactions = computed(() => props.transactions.length > 0)
+const activeTransactions = computed(() => props.transactions.filter((transaction) => transaction.status === 'pending' || transaction.status === 'overdue'))
+const historyTransactions = computed(() => props.transactions.filter((transaction) => transaction.status === 'paid' || transaction.status === 'cancelled'))
 const snapUrl = computed(() => page.props.snap_url ?? null)
 const clientKey = computed(() => page.props.midtrans_client_key ?? null)
 
@@ -112,6 +121,57 @@ const statusClass = (status: TransactionItem['status']) => {
 }
 
 const canPay = (transaction: TransactionItem) => transaction.status === 'pending' || transaction.status === 'overdue'
+
+watch(
+    () => props.filters.search,
+    (value) => {
+        search.value = value ?? ''
+    },
+)
+
+watch(
+    () => props.filters.status,
+    (value) => {
+        statusFilter.value = value ?? ''
+    },
+)
+
+const applyFilters = () => {
+    router.get(
+        payments.index.url({
+            query: {
+                search: search.value || undefined,
+                status: statusFilter.value || undefined,
+            },
+        }),
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    )
+}
+
+watch(search, () => {
+    if (searchDebounce) {
+        clearTimeout(searchDebounce)
+    }
+
+    searchDebounce = setTimeout(() => {
+        applyFilters()
+    }, 300)
+})
+
+watch(statusFilter, () => {
+    applyFilters()
+})
+
+onBeforeUnmount(() => {
+    if (searchDebounce) {
+        clearTimeout(searchDebounce)
+    }
+})
 
 const showFeedback = (type: 'success' | 'warning' | 'error', message: string) => {
     feedback.value = { type, message }
@@ -250,6 +310,27 @@ const bayar = async (transaction: TransactionItem) => {
             </div>
         </div>
 
+        <Card v-if="hasTransactions" class="p-5">
+            <div class="grid gap-4 lg:grid-cols-[1fr_auto]">
+                <div class="relative">
+                    <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                    <input
+                        v-model="search"
+                        type="text"
+                        placeholder="Cari invoice, property, unit, atau metode bayar..."
+                        class="h-11 w-full rounded-xl border border-stone-200 bg-white pl-10 pr-4 text-sm text-stone-700 outline-none transition placeholder:text-stone-400 focus:border-ocean-400 focus:ring-4 focus:ring-ocean-100"
+                    >
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <Button :variant="statusFilter === '' ? 'default' : 'outline'" type="button" @click="statusFilter = ''">Semua</Button>
+                    <Button :variant="statusFilter === 'pending' ? 'default' : 'outline'" type="button" @click="statusFilter = 'pending'">Belum Dibayar</Button>
+                    <Button :variant="statusFilter === 'overdue' ? 'default' : 'outline'" type="button" @click="statusFilter = 'overdue'">Terlambat</Button>
+                    <Button :variant="statusFilter === 'paid' ? 'default' : 'outline'" type="button" @click="statusFilter = 'paid'">Lunas</Button>
+                    <Button :variant="statusFilter === 'cancelled' ? 'default' : 'outline'" type="button" @click="statusFilter = 'cancelled'">Dibatalkan</Button>
+                </div>
+            </div>
+        </Card>
+
         <Card
             v-if="feedback"
             :class="[
@@ -267,98 +348,172 @@ const bayar = async (transaction: TransactionItem) => {
             </div>
         </Card>
 
-        <div v-if="hasTransactions" class="grid gap-5">
-            <Card
-                v-for="transaction in transactions"
-                :key="transaction.id"
-                class="border border-stone-200 p-6 shadow-sm"
-            >
-                <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                    <div class="space-y-4">
-                        <div>
-                            <p class="text-sm font-semibold uppercase tracking-[0.22em] text-ocean-600">
-                                {{ transaction.invoice_number }}
-                            </p>
-                            <h3 class="mt-2 text-2xl font-semibold text-stone-900">
-                                {{ transaction.property?.name ?? 'Property' }}
-                            </h3>
-                            <p class="mt-1 text-sm text-stone-600">
-                                Unit {{ transaction.unit?.name ?? '-' }}
-                            </p>
-                        </div>
-
-                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                            <div class="space-y-1">
-                                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
-                                    Periode
-                                </p>
-                                <p class="text-sm font-medium text-stone-800">
-                                    {{ formatPeriod(transaction.month, transaction.year) }}
-                                </p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
-                                    Jumlah
-                                </p>
-                                <p class="text-sm font-medium text-stone-800">
-                                    {{ transaction.amount_formatted }}
-                                </p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
-                                    Jatuh Tempo
-                                </p>
-                                <p class="text-sm font-medium text-stone-800">
-                                    {{ formatDate(transaction.due_date) }}
-                                </p>
-                            </div>
-                            <div class="space-y-1">
-                                <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">
-                                    Status
-                                </p>
-                                <Badge :class="statusClass(transaction.status)">
-                                    {{ statusLabel(transaction.status) }}
-                                </Badge>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="flex min-w-[220px] flex-col gap-3 lg:items-end">
-                        <div class="flex items-center gap-2 text-sm text-stone-500">
-                            <Building2 class="h-4 w-4" />
-                            <span>{{ transaction.property?.name ?? '-' }}</span>
-                        </div>
-                        <div class="flex items-center gap-2 text-sm text-stone-500">
-                            <MapPinned class="h-4 w-4" />
-                            <span>Unit {{ transaction.unit?.name ?? '-' }}</span>
-                        </div>
-                        <div class="flex items-center gap-2 text-sm text-stone-500">
-                            <CalendarClock class="h-4 w-4" />
-                            <span>Jatuh tempo {{ formatDate(transaction.due_date) }}</span>
-                        </div>
-
-                        <Button
-                            v-if="canPay(transaction)"
-                            class="mt-2 w-full lg:w-auto"
-                            :disabled="isLoading === transaction.id"
-                            @click="bayar(transaction)"
-                        >
-                            <LoaderCircle v-if="isLoading === transaction.id" class="mr-2 h-4 w-4 animate-spin" />
-                            <CreditCard v-else class="mr-2 h-4 w-4" />
-                            {{ isLoading === transaction.id ? 'Membuka Pembayaran...' : 'Bayar Sekarang' }}
-                        </Button>
-                    </div>
+        <div v-if="hasTransactions" class="space-y-8">
+            <section class="space-y-4">
+                <div class="space-y-1">
+                    <h3 class="text-xl font-semibold text-stone-900">Tagihan Aktif</h3>
+                    <p class="text-sm text-stone-600">Invoice yang masih perlu dibayar atau sedang overdue.</p>
                 </div>
-            </Card>
+
+                <div v-if="activeTransactions.length > 0" class="grid gap-5">
+                    <Card
+                        v-for="transaction in activeTransactions"
+                        :key="`active-${transaction.id}`"
+                        class="border border-stone-200 p-6 shadow-sm"
+                    >
+                        <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="space-y-4">
+                                <div>
+                                    <p class="text-sm font-semibold uppercase tracking-[0.22em] text-ocean-600">{{ transaction.invoice_number }}</p>
+                                    <h3 class="mt-2 text-2xl font-semibold text-stone-900">{{ transaction.property?.name ?? 'Property' }}</h3>
+                                    <p class="mt-1 text-sm text-stone-600">Unit {{ transaction.unit?.name ?? '-' }}</p>
+                                </div>
+
+                                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Periode</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ formatPeriod(transaction.month, transaction.year) }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Jumlah</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ transaction.amount_formatted }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Jatuh Tempo</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ formatDate(transaction.due_date) }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Status</p>
+                                        <Badge :class="statusClass(transaction.status)">{{ statusLabel(transaction.status) }}</Badge>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex min-w-[220px] flex-col gap-3 lg:items-end">
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <Building2 class="h-4 w-4" />
+                                    <span>{{ transaction.property?.name ?? '-' }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <MapPinned class="h-4 w-4" />
+                                    <span>Unit {{ transaction.unit?.name ?? '-' }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <CalendarClock class="h-4 w-4" />
+                                    <span>Jatuh tempo {{ formatDate(transaction.due_date) }}</span>
+                                </div>
+
+                                <div class="mt-2 flex w-full flex-col gap-3 lg:w-auto">
+                                    <Link :href="payments.show.url(transaction.id)" class="inline-flex">
+                                        <Button variant="outline" class="w-full lg:w-auto">
+                                            <ArrowRight class="mr-2 h-4 w-4" />
+                                            Lihat Detail
+                                        </Button>
+                                    </Link>
+                                    <Button
+                                        class="w-full lg:w-auto"
+                                        :disabled="isLoading === transaction.id"
+                                        @click="bayar(transaction)"
+                                    >
+                                        <LoaderCircle v-if="isLoading === transaction.id" class="mr-2 h-4 w-4 animate-spin" />
+                                        <CreditCard v-else class="mr-2 h-4 w-4" />
+                                        {{ isLoading === transaction.id ? 'Membuka Pembayaran...' : 'Bayar Sekarang' }}
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+
+                <Card v-else class="border border-dashed border-emerald-200 bg-emerald-50 px-6 py-10 text-sm text-emerald-900">
+                    Saat ini tidak ada tagihan aktif. Semua invoice yang perlu dibayar sudah beres.
+                </Card>
+            </section>
+
+            <section class="space-y-4">
+                <div class="space-y-1">
+                    <h3 class="text-xl font-semibold text-stone-900">History Pembayaran</h3>
+                    <p class="text-sm text-stone-600">Invoice yang sudah lunas atau dibatalkan untuk kebutuhan riwayat pembayaran.</p>
+                </div>
+
+                <div v-if="historyTransactions.length > 0" class="grid gap-5">
+                    <Card
+                        v-for="transaction in historyTransactions"
+                        :key="`history-${transaction.id}`"
+                        class="border border-stone-200 p-6 shadow-sm"
+                    >
+                        <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                            <div class="space-y-4">
+                                <div>
+                                    <p class="text-sm font-semibold uppercase tracking-[0.22em] text-ocean-600">{{ transaction.invoice_number }}</p>
+                                    <h3 class="mt-2 text-2xl font-semibold text-stone-900">{{ transaction.property?.name ?? 'Property' }}</h3>
+                                    <p class="mt-1 text-sm text-stone-600">Unit {{ transaction.unit?.name ?? '-' }}</p>
+                                </div>
+
+                                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Periode</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ formatPeriod(transaction.month, transaction.year) }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Jumlah</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ transaction.amount_formatted }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Dibayar Pada</p>
+                                        <p class="text-sm font-medium text-stone-800">{{ formatDate(transaction.paid_at) }}</p>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">Status</p>
+                                        <Badge :class="statusClass(transaction.status)">{{ statusLabel(transaction.status) }}</Badge>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="flex min-w-[220px] flex-col gap-3 lg:items-end">
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <Building2 class="h-4 w-4" />
+                                    <span>{{ transaction.property?.name ?? '-' }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <MapPinned class="h-4 w-4" />
+                                    <span>Unit {{ transaction.unit?.name ?? '-' }}</span>
+                                </div>
+                                <div class="flex items-center gap-2 text-sm text-stone-500">
+                                    <CreditCard class="h-4 w-4" />
+                                    <span>{{ transaction.payment_method ?? '-' }}</span>
+                                </div>
+
+                                <Link :href="payments.show.url(transaction.id)" class="mt-2 inline-flex">
+                                    <Button variant="outline" class="w-full lg:w-auto">
+                                        <ArrowRight class="mr-2 h-4 w-4" />
+                                        Lihat Riwayat
+                                    </Button>
+                                </Link>
+                            </div>
+                        </div>
+                    </Card>
+                </div>
+
+                <Card v-else class="border border-dashed border-stone-200 bg-stone-50 px-6 py-10 text-sm text-stone-600">
+                    Belum ada history pembayaran untuk akun ini.
+                </Card>
+            </section>
         </div>
 
         <Card v-else class="border border-dashed border-ocean-200 bg-ocean-50/60 px-8 py-14 text-center">
             <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white text-ocean-500 shadow-sm">
                 <CreditCard class="h-8 w-8" />
             </div>
-            <h3 class="mt-6 text-xl font-semibold text-stone-900">Belum ada tagihan</h3>
+            <h3 class="mt-6 text-xl font-semibold text-stone-900">
+                {{ filters.search || filters.status ? 'Tidak ada hasil yang cocok' : 'Belum ada tagihan' }}
+            </h3>
             <p class="mx-auto mt-3 max-w-lg text-sm leading-6 text-stone-600">
-                Semua tagihan sewa Anda akan muncul di sini setelah dibuat oleh owner property.
+                {{
+                    filters.search || filters.status
+                        ? 'Coba ubah kata kunci atau filter status untuk melihat tagihan lain.'
+                        : 'Semua tagihan sewa Anda akan muncul di sini setelah dibuat oleh owner property.'
+                }}
             </p>
         </Card>
     </section>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureIsAdmin;
 use App\Http\Middleware\EnsureIsOwner;
 use App\Http\Middleware\EnsureIsRenter;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -20,6 +21,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(function (Request $request): string {
             $user = $request->user();
 
+            if ($user?->isAdmin()) {
+                return route('admin.dashboard');
+            }
+
+            if ($user?->hasBlockedOwnerRequest()) {
+                return route('owner-request.status');
+            }
+
             if ($user?->isOwner()) {
                 return route('owner.dashboard');
             }
@@ -28,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $middleware->alias([
+            'admin' => EnsureIsAdmin::class,
             'owner' => EnsureIsOwner::class,
             'renter' => EnsureIsRenter::class,
         ]);

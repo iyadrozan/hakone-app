@@ -2,7 +2,7 @@ export type User = {
     id: number;
     name: string;
     email: string;
-    role: 'owner' | 'renter';
+    role: 'admin' | 'owner' | 'renter';
     phone?: string | null;
     avatar?: string;
     email_verified_at: string | null;

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\StoreUnitRequest;
 use App\Http\Requests\Owner\UpdateUnitRequest;
 use App\Models\Property;
+use App\Models\Renter;
 use App\Models\Unit;
 use App\Services\UnitService;
 use Exception;
@@ -24,7 +25,7 @@ class UnitController extends Controller
         return Inertia::render('owner/units/index', [
             'property' => $this->transformProperty($property),
             'units' => $this->unitService->getAllByProperty($property)
-                ->map(fn (Unit $unit): array => $this->transformUnit($unit))
+                ->map(fn (Unit $unit): array => $this->transformUnitSummary($unit))
                 ->values()
                 ->all(),
         ]);
@@ -46,11 +47,24 @@ class UnitController extends Controller
     {
         $this->ensurePropertyOwnership($property);
 
-        $this->unitService->create($property, $request->validated());
+        $unit = $this->unitService->create($property, $request->validated(), $request->file('photo'));
 
         return redirect()
-            ->route('owner.properties.units.index', $property)
+            ->route('owner.properties.units.show', [$property, $unit])
             ->with('success', 'Unit berhasil ditambahkan');
+    }
+
+    public function show(Property $property, Unit $unit): Response
+    {
+        $this->ensurePropertyOwnership($property);
+        $this->ensureUnitBelongsToProperty($property, $unit);
+
+        $unit->loadMissing(['renter.user', 'renters.user']);
+
+        return Inertia::render('owner/units/show', [
+            'property' => $this->transformProperty($property),
+            'unit' => $this->transformUnitDetail($unit),
+        ]);
     }
 
     public function edit(Property $property, Unit $unit): Response
@@ -63,7 +77,7 @@ class UnitController extends Controller
                 'id' => $property->id,
                 'name' => $property->name,
             ],
-            'unit' => $this->transformUnit($unit),
+            'unit' => $this->transformUnitDetail($unit->loadMissing(['renter.user', 'renters.user'])),
         ]);
     }
 
@@ -72,10 +86,10 @@ class UnitController extends Controller
         $this->ensurePropertyOwnership($property);
         $this->ensureUnitBelongsToProperty($property, $unit);
 
-        $this->unitService->update($unit, $request->validated());
+        $this->unitService->update($unit, $request->validated(), $request->file('photo'));
 
         return redirect()
-            ->route('owner.properties.units.index', $property)
+            ->route('owner.properties.units.show', [$property, $unit])
             ->with('success', 'Unit berhasil diperbarui');
     }
 
@@ -122,19 +136,52 @@ class UnitController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function transformUnit(Unit $unit): array
+    private function transformUnitSummary(Unit $unit): array
     {
         return [
             'id' => $unit->id,
             'property_id' => $unit->property_id,
             'name' => $unit->name,
+            'type' => $unit->type,
             'description' => $unit->description,
             'price' => $unit->price,
             'price_formatted' => $unit->price_formatted,
             'status' => $unit->status,
             'floor' => $unit->floor,
             'facilities' => $unit->facilities,
-            'renter' => null,
+            'photo' => $unit->photo,
+            'photo_url' => $unit->photo_url,
+            'renter' => $unit->renter !== null ? [
+                'id' => $unit->renter->id,
+                'name' => $unit->renter->user?->name,
+            ] : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function transformUnitDetail(Unit $unit): array
+    {
+        return [
+            ...$this->transformUnitSummary($unit),
+            'current_renter' => $unit->renter !== null ? [
+                'id' => $unit->renter->id,
+                'name' => $unit->renter->user?->name,
+                'email' => $unit->renter->user?->email,
+                'start_date' => $unit->renter->start_date?->toDateString(),
+            ] : null,
+            'renter_history' => $unit->renters
+                ->map(fn (Renter $renter): array => [
+                    'id' => $renter->id,
+                    'name' => $renter->user?->name,
+                    'email' => $renter->user?->email,
+                    'start_date' => $renter->start_date?->toDateString(),
+                    'end_date' => $renter->end_date?->toDateString(),
+                    'is_active' => $renter->is_active,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 }

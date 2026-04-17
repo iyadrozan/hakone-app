@@ -21,6 +21,10 @@ class EnsureIsOwner
             return redirect('/login');
         }
 
+        if ($user->hasBlockedOwnerRequest()) {
+            return redirect()->route('owner-request.status');
+        }
+
         if (! $user->isOwner()) {
             return redirect('/renter/dashboard')->with('error', 'Akses tidak diizinkan');
         }

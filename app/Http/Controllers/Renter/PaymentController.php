@@ -7,6 +7,7 @@ use App\Models\Renter;
 use App\Models\Transaction;
 use App\Services\TransactionService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,15 +15,49 @@ class PaymentController extends Controller
 {
     public function __construct(private readonly TransactionService $transactionService) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $renter = $this->resolveAuthenticatedRenter();
 
+        $search = $request->string('search')->trim()->value() ?: null;
+        $status = $request->string('status')->trim()->value() ?: null;
+
+        $transactions = $this->transactionService->getByRenter($renter->id)
+            ->filter(function (Transaction $transaction) use ($search, $status): bool {
+                if ($status !== null && $transaction->status !== $status) {
+                    return false;
+                }
+
+                if ($search === null) {
+                    return true;
+                }
+
+                $keyword = mb_strtolower($search);
+                $haystacks = [
+                    $transaction->invoice_number,
+                    $transaction->property?->name,
+                    $transaction->unit?->name,
+                    $transaction->payment_method,
+                ];
+
+                foreach ($haystacks as $haystack) {
+                    if (is_string($haystack) && str_contains(mb_strtolower($haystack), $keyword)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+
         return Inertia::render('renter/payments/index', [
-            'transactions' => $this->transactionService->getByRenter($renter->id)
+            'transactions' => $transactions
                 ->map(fn (Transaction $transaction): array => $this->transformTransaction($transaction))
                 ->values()
                 ->all(),
+            'filters' => [
+                'search' => $search,
+                'status' => $status,
+            ],
         ]);
     }
 

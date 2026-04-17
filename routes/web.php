@@ -12,3 +12,6 @@ Route::post('webhook/midtrans', [WebhookController::class, 'midtrans'])->name('w
 
 require __DIR__.'/owner.php';
 require __DIR__.'/renter.php';
+if (file_exists(__DIR__.'/admin.php')) {
+    require __DIR__.'/admin.php';
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
-import { ChevronRight, LoaderCircle } from 'lucide-vue-next'
+import { CalendarClock, ChevronRight, LoaderCircle, Sparkles } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
 import owner from '@/routes/owner'
 import transactions from '@/routes/owner/properties/transactions'
@@ -17,7 +17,18 @@ defineOptions({
 })
 
 interface PropertyItem { id: number; name: string }
-interface RenterOption { id: number; name?: string | null; email?: string | null; unit?: { id: number; name: string } | null }
+interface RenterOption {
+    id: number
+    name?: string | null
+    email?: string | null
+    unit?: {
+        id: number
+        name: string
+        type?: string | null
+        price?: number
+        price_formatted?: string | null
+    } | null
+}
 
 const props = defineProps<{
     property: PropertyItem
@@ -29,9 +40,9 @@ const currentDate = new Date()
 const form = useForm({
     renter_id: props.selectedRenterId ? String(props.selectedRenterId) : '',
     amount: '',
-    month: String(1),
+    month: String(currentDate.getMonth() + 1),
     year: String(currentDate.getFullYear()),
-    due_date: currentDate.toISOString().slice(0, 10),
+    due_date: new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 5).toISOString().slice(0, 10),
     notes: '',
 })
 
@@ -52,6 +63,41 @@ const monthOptions = [
 
 const selectedRenter = computed(() => props.renters.find((renter) => String(renter.id) === form.renter_id) ?? null)
 const formattedAmount = computed(() => (form.amount ? `Rp ${Number(form.amount).toLocaleString('id-ID')}` : 'Rp 0'))
+const selectedPeriodLabel = computed(() => {
+    const selectedMonth = monthOptions.find((month) => month.value === form.month)
+    return `${selectedMonth?.label ?? 'Bulan'} ${form.year}`
+})
+
+watch(
+    () => form.renter_id,
+    () => {
+        if (form.amount !== '' || !selectedRenter.value?.unit?.price) {
+            return
+        }
+
+        form.amount = String(selectedRenter.value.unit.price)
+    },
+    { immediate: true },
+)
+
+const useUnitPrice = () => {
+    if (!selectedRenter.value?.unit?.price) {
+        return
+    }
+
+    form.amount = String(selectedRenter.value.unit.price)
+}
+
+const setDueDatePreset = (days: number) => {
+    const date = new Date()
+    date.setDate(date.getDate() + days)
+    form.due_date = date.toISOString().slice(0, 10)
+}
+
+const setMonthlyPreset = () => {
+    const dueDate = new Date(Number(form.year), Number(form.month), 5)
+    form.due_date = dueDate.toISOString().slice(0, 10)
+}
 
 const submit = () => {
     form.transform((data) => ({
@@ -85,6 +131,18 @@ const submit = () => {
             <h2 class="text-3xl font-semibold tracking-tight text-slate-950">Buat Tagihan untuk {{ property.name }}</h2>
         </div>
 
+        <Card class="border border-ocean-200 bg-ocean-50/70 p-5">
+            <div class="flex items-start gap-3">
+                <div class="mt-0.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-ocean-600 shadow-sm">
+                    <Sparkles class="h-5 w-5" />
+                </div>
+                <div class="space-y-2">
+                    <p class="font-semibold text-slate-900">Helper pembuatan invoice</p>
+                    <p class="text-sm leading-6 text-slate-600">Pilih penyewa dulu, lalu gunakan harga unit sebagai nominal dasar kalau mau bikin tagihan bulanan standar. Periode invoice sekarang: <span class="font-medium text-slate-900">{{ selectedPeriodLabel }}</span>.</p>
+                </div>
+            </div>
+        </Card>
+
         <Card class="p-6">
             <form class="space-y-6" @submit.prevent="submit">
                 <div class="grid gap-6 lg:grid-cols-2">
@@ -97,7 +155,7 @@ const submit = () => {
                             </option>
                         </Select>
                         <p v-if="selectedRenter" class="text-sm text-slate-500">
-                            {{ selectedRenter.email }}<span v-if="selectedRenter.unit"> • Unit {{ selectedRenter.unit.name }}</span>
+                            {{ selectedRenter.email }}<span v-if="selectedRenter.unit"> • Unit {{ selectedRenter.unit.name }}<span v-if="selectedRenter.unit.type"> ({{ selectedRenter.unit.type }})</span><span v-if="selectedRenter.unit.price_formatted"> • {{ selectedRenter.unit.price_formatted }}</span></span>
                         </p>
                         <p v-if="form.errors.renter_id" class="text-sm text-red-600">{{ form.errors.renter_id }}</p>
                     </div>
@@ -105,13 +163,25 @@ const submit = () => {
                     <div class="space-y-2">
                         <Label for="amount">Jumlah Tagihan</Label>
                         <Input id="amount" v-model="form.amount" type="number" min="0" placeholder="1500000" />
-                        <p class="text-sm text-slate-500">{{ formattedAmount }}</p>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <p class="text-sm text-slate-500">{{ formattedAmount }}</p>
+                            <Button v-if="selectedRenter?.unit?.price" type="button" variant="outline" size="sm" @click="useUnitPrice">
+                                Gunakan Harga Unit
+                            </Button>
+                        </div>
                         <p v-if="form.errors.amount" class="text-sm text-red-600">{{ form.errors.amount }}</p>
                     </div>
 
                     <div class="space-y-2">
                         <Label for="due_date">Jatuh Tempo</Label>
                         <Input id="due_date" v-model="form.due_date" type="date" />
+                        <p class="text-sm text-slate-500 inline-flex items-center gap-2"><CalendarClock class="h-4 w-4" />Atur tanggal jatuh tempo yang realistis buat follow-up pembayaran.</p>
+                        <div class="flex flex-wrap gap-2">
+                            <Button type="button" variant="outline" size="sm" @click="setDueDatePreset(7)">+7 Hari</Button>
+                            <Button type="button" variant="outline" size="sm" @click="setDueDatePreset(14)">+14 Hari</Button>
+                            <Button type="button" variant="outline" size="sm" @click="setDueDatePreset(30)">+30 Hari</Button>
+                            <Button type="button" variant="outline" size="sm" @click="setMonthlyPreset">Tgl 5 Periode Ini</Button>
+                        </div>
                         <p v-if="form.errors.due_date" class="text-sm text-red-600">{{ form.errors.due_date }}</p>
                     </div>
 

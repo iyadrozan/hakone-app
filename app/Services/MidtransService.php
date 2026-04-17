@@ -121,20 +121,52 @@ class MidtransService
         $transactionStatus = (string) ($payload['transaction_status'] ?? '');
         $paymentMethod = (string) ($payload['payment_type'] ?? $payload['payment_method'] ?? '');
 
+        $nextStatus = match (true) {
+            in_array($transactionStatus, ['capture', 'settlement'], true) => Transaction::STATUS_PAID,
+            in_array($transactionStatus, ['deny', 'cancel', 'expire'], true) => Transaction::STATUS_CANCELLED,
+            $transactionStatus === 'pending' => Transaction::STATUS_PENDING,
+            default => $transaction->status,
+        };
+
+        if (! $this->shouldTransitionStatus($transaction->status, $nextStatus)) {
+            $updates = array_filter([
+                'payment_method' => $paymentMethod !== '' ? $paymentMethod : null,
+                'midtrans_transaction_id' => $payload['transaction_id'] ?? null,
+            ], static fn (mixed $value): bool => filled($value));
+
+            if ($updates !== []) {
+                $transaction->update($updates);
+            }
+
+            return;
+        }
+
         $updates = [
+            'status' => $nextStatus,
             'payment_method' => $paymentMethod !== '' ? $paymentMethod : $transaction->payment_method,
             'midtrans_transaction_id' => $payload['transaction_id'] ?? $transaction->midtrans_transaction_id,
         ];
 
-        if (in_array($transactionStatus, ['capture', 'settlement'], true)) {
-            $updates['status'] = Transaction::STATUS_PAID;
+        if ($nextStatus === Transaction::STATUS_PAID) {
             $updates['paid_at'] = $transaction->paid_at ?? now();
-        } elseif (in_array($transactionStatus, ['deny', 'cancel', 'expire'], true)) {
-            $updates['status'] = Transaction::STATUS_CANCELLED;
-        } elseif ($transactionStatus === 'pending') {
-            $updates['status'] = Transaction::STATUS_PENDING;
         }
 
         $transaction->update($updates);
+    }
+
+    private function shouldTransitionStatus(string $currentStatus, string $nextStatus): bool
+    {
+        if ($currentStatus === $nextStatus) {
+            return false;
+        }
+
+        $statusPriority = [
+            Transaction::STATUS_PENDING => 10,
+            Transaction::STATUS_OVERDUE => 20,
+            Transaction::STATUS_CANCELLED => 30,
+            Transaction::STATUS_PAID => 40,
+        ];
+
+        return ($statusPriority[$nextStatus] ?? 0) >= ($statusPriority[$currentStatus] ?? 0);
     }
 }

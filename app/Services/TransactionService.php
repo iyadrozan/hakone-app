@@ -16,9 +16,11 @@ class TransactionService
      */
     public function getByProperty(int $propertyId): Collection
     {
+        $this->refreshOverdueStatusesForProperties([$propertyId]);
+
         return Transaction::query()
             ->where('property_id', $propertyId)
-            ->with(['renter.user', 'unit'])
+            ->with(['renter.user', 'unit', 'property'])
             ->latest()
             ->get();
     }
@@ -28,6 +30,8 @@ class TransactionService
      */
     public function getByRenter(int $renterId): Collection
     {
+        $this->refreshOverdueStatusesForRenter($renterId);
+
         return Transaction::query()
             ->where('renter_id', $renterId)
             ->with(['unit', 'property'])
@@ -77,5 +81,34 @@ class TransactionService
     public function syncStatus(Transaction $transaction): Transaction
     {
         return $this->midtransService->syncTransactionStatus($transaction);
+    }
+
+    /**
+     * @param  array<int, int>  $propertyIds
+     */
+    public function refreshOverdueStatusesForProperties(array $propertyIds): void
+    {
+        if ($propertyIds === []) {
+            return;
+        }
+
+        Transaction::query()
+            ->whereIn('property_id', $propertyIds)
+            ->where('status', Transaction::STATUS_PENDING)
+            ->whereDate('due_date', '<', today())
+            ->update([
+                'status' => Transaction::STATUS_OVERDUE,
+            ]);
+    }
+
+    public function refreshOverdueStatusesForRenter(int $renterId): void
+    {
+        Transaction::query()
+            ->where('renter_id', $renterId)
+            ->where('status', Transaction::STATUS_PENDING)
+            ->whereDate('due_date', '<', today())
+            ->update([
+                'status' => Transaction::STATUS_OVERDUE,
+            ]);
     }
 }

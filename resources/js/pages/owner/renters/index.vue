@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
-import { ChevronRight, LogOut, Pencil, Plus, Users } from 'lucide-vue-next'
+import { ChevronRight, LogOut, Pencil, Plus, Search, Users } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
 import owner from '@/routes/owner'
 import renterRoutes from '@/routes/owner/properties/renters'
@@ -30,6 +30,7 @@ interface UnitItem {
     id: number
     name: string
     status: 'available' | 'occupied' | 'maintenance'
+    type?: string | null
     price?: number
     price_formatted?: string
 }
@@ -41,16 +42,75 @@ interface RenterItem {
     is_active: boolean
     user: UserItem | null
     unit: UnitItem | null
+    last_unit?: { id: number; name: string; type?: string | null } | null
 }
 
 const props = defineProps<{
     property: PropertyItem
     renters: RenterItem[]
+    filters: {
+        search: string | null
+        status: 'active' | 'inactive' | null
+    }
 }>()
 
 const renterToCheckout = ref<RenterItem | null>(null)
+const search = ref(props.filters.search ?? '')
+const statusFilter = ref(props.filters.status ?? '')
+let searchDebounce: ReturnType<typeof setTimeout> | null = null
 
 const hasRenters = computed(() => props.renters.length > 0)
+
+watch(
+    () => props.filters.search,
+    (value) => {
+        search.value = value ?? ''
+    },
+)
+
+watch(
+    () => props.filters.status,
+    (value) => {
+        statusFilter.value = value ?? ''
+    },
+)
+
+const applyFilters = () => {
+    router.get(
+        renterRoutes.index.url(props.property.id, {
+            query: {
+                search: search.value || undefined,
+                status: statusFilter.value || undefined,
+            },
+        }),
+        {},
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        },
+    )
+}
+
+watch(search, () => {
+    if (searchDebounce) {
+        clearTimeout(searchDebounce)
+    }
+
+    searchDebounce = setTimeout(() => {
+        applyFilters()
+    }, 300)
+})
+
+watch(statusFilter, () => {
+    applyFilters()
+})
+
+onBeforeUnmount(() => {
+    if (searchDebounce) {
+        clearTimeout(searchDebounce)
+    }
+})
 
 const formatDate = (value?: string | null) => {
     if (! value) {
@@ -122,6 +182,25 @@ const confirmCheckout = () => {
             </Link>
         </div>
 
+        <Card class="p-5">
+            <div class="grid gap-4 lg:grid-cols-[1fr_auto]">
+                <div class="relative">
+                    <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                        v-model="search"
+                        type="text"
+                        placeholder="Cari nama penyewa, email, atau unit..."
+                        class="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-ocean-400 focus:ring-4 focus:ring-ocean-100"
+                    >
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <Button :variant="statusFilter === '' ? 'default' : 'outline'" type="button" @click="statusFilter = ''">Semua</Button>
+                    <Button :variant="statusFilter === 'active' ? 'default' : 'outline'" type="button" @click="statusFilter = 'active'">Aktif</Button>
+                    <Button :variant="statusFilter === 'inactive' ? 'default' : 'outline'" type="button" @click="statusFilter = 'inactive'">Sudah Keluar</Button>
+                </div>
+            </div>
+        </Card>
+
         <Card v-if="hasRenters" class="overflow-hidden border border-slate-200 shadow-sm">
             <Table>
                 <TableHeader>
@@ -152,7 +231,14 @@ const confirmCheckout = () => {
                             {{ renter.user?.email ?? '-' }}
                         </TableCell>
                         <TableCell class="text-slate-600">
-                            {{ renter.unit?.name ?? '-' }}
+                            <div>
+                                <p class="font-medium text-slate-900">
+                                    {{ renter.unit?.name ?? renter.last_unit?.name ?? '-' }}
+                                </p>
+                                <p class="text-xs text-slate-500">
+                                    {{ renter.is_active ? (renter.unit?.type ?? '-') : 'Riwayat unit terakhir' }}
+                                </p>
+                            </div>
                         </TableCell>
                         <TableCell class="text-slate-600">
                             {{ formatDate(renter.start_date) }}

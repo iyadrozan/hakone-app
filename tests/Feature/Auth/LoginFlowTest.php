@@ -6,6 +6,10 @@ use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function (): void {
+    $this->withoutVite();
+});
+
 test('owner can log in and access owner dashboard', function () {
     $owner = User::query()->create([
         'name' => 'Owner Flow Test',

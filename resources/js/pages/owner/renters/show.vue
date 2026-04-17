@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3'
 import { ArrowLeft, CalendarDays, FilePlus2, Phone, ShieldCheck, UserRound } from 'lucide-vue-next'
 import OwnerLayout from '@/layouts/owner.vue'
+import owner from '@/routes/owner'
 import transactions from '@/routes/owner/properties/transactions'
 import renterRoutes from '@/routes/owner/properties/renters'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +29,7 @@ interface UnitItem {
     id: number
     name: string
     status: 'available' | 'occupied' | 'maintenance'
+    type?: string | null
     price_formatted?: string
 }
 
@@ -42,11 +44,25 @@ interface RenterItem {
     emergency_contact_phone?: string | null
     user: UserItem | null
     unit: UnitItem | null
+    last_unit?: { id: number; name: string; type?: string | null } | null
+}
+interface TransactionItem {
+    id: number
+    invoice_number: string
+    amount_formatted: string
+    status: 'pending' | 'paid' | 'overdue' | 'cancelled'
+    month: number
+    year: number
+    due_date?: string | null
+    paid_at?: string | null
+    payment_method?: string | null
+    unit?: { id: number; name: string } | null
 }
 
 const props = defineProps<{
     property: PropertyItem
     renter: RenterItem
+    transactions: TransactionItem[]
 }>()
 
 const formatDate = (value?: string | null) => {
@@ -60,6 +76,10 @@ const formatDate = (value?: string | null) => {
         year: 'numeric',
     }).format(new Date(value))
 }
+const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'long' })
+const formatPeriod = (month: number, year: number) => `${monthFormatter.format(new Date(year, month - 1, 1))} ${year}`
+const statusLabel = (status: TransactionItem['status']) => ({ pending: 'Belum Dibayar', paid: 'Lunas', overdue: 'Terlambat', cancelled: 'Dibatalkan' }[status])
+const statusVariant = (status: TransactionItem['status']) => status === 'paid' ? 'success' : status === 'cancelled' ? 'muted' : status === 'overdue' ? 'secondary' : 'default'
 </script>
 
 <template>
@@ -116,9 +136,16 @@ const formatDate = (value?: string | null) => {
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.24em] text-slate-400">Unit yang Ditempati</p>
                         <div class="mt-3 rounded-2xl bg-slate-50 p-4 text-sm text-slate-700">
-                            <p><span class="font-medium text-slate-900">Unit:</span> {{ renter.unit?.name ?? '-' }}</p>
-                            <p><span class="font-medium text-slate-900">Status Unit:</span> {{ renter.unit?.status ?? '-' }}</p>
+                            <p><span class="font-medium text-slate-900">Unit Saat Ini:</span> {{ renter.unit?.name ?? '-' }}</p>
+                            <p><span class="font-medium text-slate-900">Unit Terakhir:</span> {{ renter.last_unit?.name ?? renter.unit?.name ?? '-' }}</p>
+                            <p><span class="font-medium text-slate-900">Tipe Unit:</span> {{ renter.unit?.type ?? renter.last_unit?.type ?? '-' }}</p>
+                            <p><span class="font-medium text-slate-900">Status Unit:</span> {{ renter.unit?.status ?? (renter.is_active ? '-' : 'Sudah checkout') }}</p>
                             <p><span class="font-medium text-slate-900">Harga:</span> {{ renter.unit?.price_formatted ?? '-' }}</p>
+                            <div v-if="renter.last_unit" class="mt-4">
+                                <Link :href="owner.properties.units.show.url([property.id, renter.last_unit.id])">
+                                    <Button variant="outline">Lihat History Unit</Button>
+                                </Link>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -154,5 +181,41 @@ const formatDate = (value?: string | null) => {
                 </div>
             </Card>
         </div>
+
+        <Card class="p-6">
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-xl font-semibold text-slate-950">History Tagihan Penyewa</h3>
+                    <p class="mt-2 text-sm text-slate-600">Lihat histori invoice milik penyewa ini untuk follow-up dan administrasi.</p>
+                </div>
+                <Link :href="transactions.index.url(property.id)">
+                    <Button variant="outline">Semua Tagihan Property</Button>
+                </Link>
+            </div>
+
+            <div v-if="transactions.length > 0" class="mt-6 space-y-3">
+                <div v-for="transaction in transactions" :key="transaction.id" class="rounded-2xl border border-slate-200 px-4 py-4">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div>
+                            <p class="font-medium text-slate-900">{{ transaction.invoice_number }}</p>
+                            <p class="mt-1 text-sm text-slate-600">{{ formatPeriod(transaction.month, transaction.year) }}<span v-if="transaction.unit"> • Unit {{ transaction.unit.name }}</span></p>
+                            <p class="mt-1 text-xs text-slate-500">Jatuh tempo {{ formatDate(transaction.due_date) }} • Dibayar {{ formatDate(transaction.paid_at) }}</p>
+                            <p class="mt-1 text-xs text-slate-500">Metode bayar {{ transaction.payment_method ?? '-' }}</p>
+                        </div>
+                        <div class="flex flex-col items-start gap-2 sm:items-end">
+                            <Badge :variant="statusVariant(transaction.status)">{{ statusLabel(transaction.status) }}</Badge>
+                            <p class="text-sm font-medium text-slate-900">{{ transaction.amount_formatted }}</p>
+                            <Link :href="owner.properties.transactions.show.url([property.id, transaction.id])">
+                                <Button variant="outline" size="sm">Lihat Detail Invoice</Button>
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-else class="mt-6 rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-8 text-sm text-slate-600">
+                Belum ada histori tagihan untuk penyewa ini.
+            </div>
+        </Card>
     </section>
 </template>

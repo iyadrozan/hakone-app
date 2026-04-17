@@ -20,12 +20,14 @@ class StoreUnitRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:50'],
+            'type' => ['required', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:500'],
             'price' => ['required', 'integer', 'min:0'],
             'status' => ['required', Rule::in(['available', 'occupied', 'maintenance'])],
             'floor' => ['nullable', 'integer', 'min:1', 'max:99'],
             'facilities' => ['nullable', 'array'],
             'facilities.*' => ['string', 'max:50'],
+            'photo' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
         ];
     }
 
@@ -38,6 +40,9 @@ class StoreUnitRequest extends FormRequest
             'name.required' => 'Nama unit wajib diisi.',
             'name.string' => 'Nama unit harus berupa teks.',
             'name.max' => 'Nama unit maksimal 50 karakter.',
+            'type.required' => 'Tipe unit wajib diisi.',
+            'type.string' => 'Tipe unit harus berupa teks.',
+            'type.max' => 'Tipe unit maksimal 50 karakter.',
             'description.string' => 'Deskripsi unit harus berupa teks.',
             'description.max' => 'Deskripsi unit maksimal 500 karakter.',
             'price.required' => 'Harga sewa wajib diisi.',
@@ -51,6 +56,9 @@ class StoreUnitRequest extends FormRequest
             'facilities.array' => 'Fasilitas harus berupa daftar.',
             'facilities.*.string' => 'Setiap fasilitas harus berupa teks',
             'facilities.*.max' => 'Setiap fasilitas maksimal 50 karakter.',
+            'photo.file' => 'Foto unit harus berupa file.',
+            'photo.mimes' => 'Foto unit harus berformat jpeg, jpg, png, atau webp.',
+            'photo.max' => 'Ukuran foto unit maksimal 2 MB.',
         ];
     }
 
@@ -61,12 +69,14 @@ class StoreUnitRequest extends FormRequest
     {
         return [
             'name' => 'nama unit',
+            'type' => 'tipe unit',
             'description' => 'deskripsi unit',
             'price' => 'harga sewa',
             'status' => 'status unit',
             'floor' => 'lantai',
             'facilities' => 'fasilitas',
             'facilities.*' => 'fasilitas',
+            'photo' => 'foto unit',
         ];
     }
 }

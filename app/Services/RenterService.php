@@ -44,14 +44,39 @@ class RenterService
                 throw new Exception('Unit sudah ditempati');
             }
 
-            /** @var User $user */
-            $user = User::query()->create([
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'password' => Hash::make($data['password']),
-                'role' => User::ROLE_RENTER,
-                'phone' => $data['phone'] ?? null,
-            ]);
+            /** @var User|null $existingUser */
+            $existingUser = User::query()->where('email', $data['email'])->first();
+
+            if ($existingUser?->isOwner()) {
+                throw new Exception('Email ini sudah dipakai akun owner dan tidak bisa digunakan sebagai penyewa.');
+            }
+
+            if ($existingUser !== null && Renter::query()->where('user_id', $existingUser->id)->where('is_active', true)->exists()) {
+                throw new Exception('User dengan email ini masih terdaftar sebagai penyewa aktif.');
+            }
+
+            if ($existingUser !== null) {
+                $existingUser->fill([
+                    'name' => $data['name'],
+                    'phone' => $data['phone'] ?? $existingUser->phone,
+                    'role' => User::ROLE_RENTER,
+                ]);
+                $existingUser->save();
+                $user = $existingUser;
+            } else {
+                if (blank($data['password'] ?? null)) {
+                    throw new Exception('Password wajib diisi untuk akun baru.');
+                }
+
+                /** @var User $user */
+                $user = User::query()->create([
+                    'name' => $data['name'],
+                    'email' => $data['email'],
+                    'password' => Hash::make((string) $data['password']),
+                    'role' => User::ROLE_RENTER,
+                    'phone' => $data['phone'] ?? null,
+                ]);
+            }
 
             /** @var Renter $renter */
             $renter = Renter::query()->create([
@@ -59,6 +84,7 @@ class RenterService
                 'user_id' => $user->id,
                 'unit_id' => $unit->id,
                 'property_id' => $property->id,
+                'is_active' => true,
             ]);
 
             $unit->update([
@@ -79,7 +105,6 @@ class RenterService
             }
 
             $renter->fill([
-                'unit_id' => null,
                 'is_active' => false,
                 'end_date' => today(),
             ]);

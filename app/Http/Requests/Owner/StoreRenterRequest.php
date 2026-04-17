@@ -2,8 +2,11 @@
 
 namespace App\Http\Requests\Owner;
 
+use App\Models\Renter;
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreRenterRequest extends FormRequest
 {
@@ -19,8 +22,8 @@ class StoreRenterRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'email' => ['required', 'email'],
+            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'phone' => ['required', 'string', 'max:20'],
             'unit_id' => ['required', 'exists:units,id'],
             'id_card_number' => ['nullable', 'string', 'max:20'],
@@ -29,6 +32,42 @@ class StoreRenterRequest extends FormRequest
             'start_date' => ['required', 'date', 'after_or_equal:today'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $email = (string) $this->input('email', '');
+
+            if ($email === '') {
+                return;
+            }
+
+            $existingUser = User::query()->where('email', $email)->first();
+
+            if ($existingUser === null && blank($this->input('password'))) {
+                $validator->errors()->add('password', 'Password wajib diisi untuk akun baru.');
+
+                return;
+            }
+
+            if ($existingUser?->isOwner()) {
+                $validator->errors()->add('email', 'Email ini sudah dipakai akun owner dan tidak bisa digunakan sebagai penyewa.');
+
+                return;
+            }
+
+            if ($existingUser !== null) {
+                $hasActiveRenter = Renter::query()
+                    ->where('user_id', $existingUser->id)
+                    ->where('is_active', true)
+                    ->exists();
+
+                if ($hasActiveRenter) {
+                    $validator->errors()->add('email', 'User dengan email ini masih terdaftar sebagai penyewa aktif.');
+                }
+            }
+        });
     }
 
     /**
@@ -42,8 +81,6 @@ class StoreRenterRequest extends FormRequest
             'name.max' => 'Nama penyewa maksimal 100 karakter.',
             'email.required' => 'Email wajib diisi.',
             'email.email' => 'Format email tidak valid.',
-            'email.unique' => 'Email sudah terdaftar di sistem',
-            'password.required' => 'Password wajib diisi.',
             'password.string' => 'Password harus berupa teks.',
             'password.min' => 'Password minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak cocok',

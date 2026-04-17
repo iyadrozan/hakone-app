@@ -13,11 +13,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'property_id',
     'name',
+    'type',
     'description',
     'price',
     'status',
     'floor',
     'facilities',
+    'photo',
 ])]
 class Unit extends Model
 {
@@ -47,7 +49,12 @@ class Unit extends Model
 
     public function renter(): HasOne
     {
-        return $this->hasOne(Renter::class);
+        return $this->hasOne(Renter::class)->where('is_active', true)->latestOfMany();
+    }
+
+    public function renters(): HasMany
+    {
+        return $this->hasMany(Renter::class)->latest('start_date')->latest('id');
     }
 
     public function transactions(): HasMany
@@ -84,5 +91,24 @@ class Unit extends Model
     public function getPriceFormattedAttribute(): string
     {
         return $this->priceFormatted();
+    }
+
+    #[Computed]
+    public function photoUrl(): ?string
+    {
+        if (blank($this->photo)) {
+            return null;
+        }
+
+        if (str_starts_with($this->photo, 'http://') || str_starts_with($this->photo, 'https://') || str_starts_with($this->photo, '/')) {
+            return $this->photo;
+        }
+
+        return '/storage/'.$this->photo;
+    }
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        return $this->photoUrl();
     }
 }

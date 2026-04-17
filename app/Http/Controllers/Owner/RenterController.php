@@ -7,8 +7,10 @@ use App\Http\Requests\Owner\StoreRenterRequest;
 use App\Models\Property;
 use App\Models\Renter;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\RenterService;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,18 +24,58 @@ class RenterController extends Controller
     {
         $this->ensurePropertyOwnership($property);
 
+        $search = request()->string('search')->trim()->toString();
+        $status = request()->string('status')->toString();
+        $statusFilter = in_array($status, ['active', 'inactive'], true) ? $status : null;
+
+        $renters = $this->renterService->getAllByProperty($property->id)
+            ->filter(function (Renter $renter) use ($search, $statusFilter): bool {
+                if ($statusFilter === 'active' && ! $renter->is_active) {
+                    return false;
+                }
+
+                if ($statusFilter === 'inactive' && $renter->is_active) {
+                    return false;
+                }
+
+                if ($search === '') {
+                    return true;
+                }
+
+                $haystacks = [
+                    $renter->user?->name,
+                    $renter->user?->email,
+                    $renter->unit?->name,
+                    $renter->fullName(),
+                ];
+
+                foreach ($haystacks as $haystack) {
+                    if (is_string($haystack) && str_contains(strtolower($haystack), strtolower($search))) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->values();
+
         return Inertia::render('owner/renters/index', [
             'property' => $this->transformProperty($property),
-            'renters' => $this->renterService->getAllByProperty($property->id)
+            'filters' => [
+                'search' => $search !== '' ? $search : null,
+                'status' => $statusFilter,
+            ],
+            'renters' => $renters
                 ->map(fn (Renter $renter): array => $this->transformRenter($renter))
                 ->values()
                 ->all(),
         ]);
     }
 
-    public function create(Property $property): Response
+    public function create(Property $property, Request $request): Response
     {
         $this->ensurePropertyOwnership($property);
+        $selectedUnitId = $request->integer('unit_id');
 
         return Inertia::render('owner/renters/create', [
             'property' => $this->transformProperty($property),
@@ -44,12 +86,83 @@ class RenterController extends Controller
                 ->map(fn (Unit $unit): array => [
                     'id' => $unit->id,
                     'name' => $unit->name,
+                    'type' => $unit->type,
                     'price' => $unit->price,
                     'price_formatted' => $unit->price_formatted,
                     'floor' => $unit->floor,
                 ])
                 ->values()
                 ->all(),
+            'selectedUnitId' => $selectedUnitId > 0 ? $selectedUnitId : null,
+        ]);
+    }
+
+    public function lookupAccount(Property $property, Request $request): JsonResponse
+    {
+        $this->ensurePropertyOwnership($property);
+
+        $validated = $request->validate([
+            'email' => ['required', 'email'],
+        ]);
+
+        /** @var User|null $existingUser */
+        $existingUser = User::query()
+            ->with(['ownerRequest'])
+            ->where('email', $validated['email'])
+            ->first();
+
+        if ($existingUser === null) {
+            return response()->json([
+                'status' => 'not_found',
+                'message' => 'Email ini belum punya akun. Hakone akan membuat akun renter baru.',
+            ]);
+        }
+
+        if ($existingUser->isAdmin() || $existingUser->isOwner()) {
+            return response()->json([
+                'status' => 'role_conflict',
+                'message' => 'Email ini sudah dipakai akun admin atau owner dan tidak bisa dipakai sebagai penyewa.',
+            ], 422);
+        }
+
+        $activeRenter = Renter::query()
+            ->with(['property', 'unit'])
+            ->where('user_id', $existingUser->id)
+            ->where('is_active', true)
+            ->first();
+
+        if ($activeRenter !== null) {
+            return response()->json([
+                'status' => 'active_renter_conflict',
+                'message' => 'Akun ini masih terdaftar sebagai penyewa aktif dan harus checkout dulu sebelum dipindahkan ke unit baru.',
+                'renter' => [
+                    'id' => $activeRenter->id,
+                    'property_name' => $activeRenter->property?->name,
+                    'unit_name' => $activeRenter->unit?->name,
+                ],
+            ], 422);
+        }
+
+        $latestRenter = Renter::query()
+            ->with(['property', 'unit'])
+            ->where('user_id', $existingUser->id)
+            ->latest('updated_at')
+            ->first();
+
+        return response()->json([
+            'status' => 'reusable',
+            'message' => 'Akun penyewa ini sudah ada dan bisa dipakai lagi tanpa membuat akun baru.',
+            'user' => [
+                'id' => $existingUser->id,
+                'name' => $existingUser->name,
+                'email' => $existingUser->email,
+                'phone' => $existingUser->phone,
+            ],
+            'last_renter' => $latestRenter !== null ? [
+                'property_name' => $latestRenter->property?->name,
+                'unit_name' => $latestRenter->unit?->name,
+                'end_date' => $latestRenter->end_date?->toDateString(),
+            ] : null,
         ]);
     }
 
@@ -79,6 +192,27 @@ class RenterController extends Controller
         return Inertia::render('owner/renters/show', [
             'property' => $this->transformProperty($property),
             'renter' => $this->transformRenter($renter->loadMissing(['user', 'unit'])),
+            'transactions' => $renter->transactions()
+                ->with(['property', 'unit'])
+                ->latest()
+                ->get()
+                ->map(fn ($transaction): array => [
+                    'id' => $transaction->id,
+                    'invoice_number' => $transaction->invoice_number,
+                    'amount_formatted' => $transaction->amount_formatted,
+                    'status' => $transaction->status,
+                    'month' => $transaction->month,
+                    'year' => $transaction->year,
+                    'due_date' => $transaction->due_date?->toDateString(),
+                    'paid_at' => $transaction->paid_at?->toDateTimeString(),
+                    'payment_method' => $transaction->payment_method,
+                    'unit' => $transaction->unit !== null ? [
+                        'id' => $transaction->unit->id,
+                        'name' => $transaction->unit->name,
+                    ] : null,
+                ])
+                ->values()
+                ->all(),
         ]);
     }
 
@@ -113,7 +247,7 @@ class RenterController extends Controller
         $this->renterService->update($renter, $validated);
 
         return redirect()
-            ->route('owner.properties.renters.index', $property)
+            ->route('owner.properties.renters.show', [$property, $renter])
             ->with('success', 'Penyewa berhasil diperbarui');
     }
 
@@ -174,12 +308,18 @@ class RenterController extends Controller
                 'email' => $renter->user->email,
                 'phone' => $renter->user->phone,
             ] : null,
-            'unit' => $renter->unit !== null ? [
+            'unit' => $renter->is_active && $renter->unit !== null ? [
                 'id' => $renter->unit->id,
                 'name' => $renter->unit->name,
                 'status' => $renter->unit->status,
                 'price' => $renter->unit->price,
                 'price_formatted' => $renter->unit->price_formatted,
+                'type' => $renter->unit->type,
+            ] : null,
+            'last_unit' => $renter->unit !== null ? [
+                'id' => $renter->unit->id,
+                'name' => $renter->unit->name,
+                'type' => $renter->unit->type,
             ] : null,
         ];
     }

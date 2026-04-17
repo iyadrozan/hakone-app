@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Owner\StorePropertyRequest;
 use App\Http\Requests\Owner\UpdatePropertyRequest;
 use App\Models\Property;
+use App\Models\Renter;
+use App\Models\Transaction;
+use App\Models\Unit;
 use App\Services\Owner\PropertyService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -138,7 +141,7 @@ class PropertyController extends Controller
             'slug' => $property->slug,
             'city' => $property->city,
             'status' => $property->status,
-            'units_count' => 0,
+            'units_count' => $property->units_count,
             'propertyType' => $property->propertyType !== null ? [
                 'id' => $property->propertyType->id,
                 'name' => $property->propertyType->name,
@@ -151,6 +154,14 @@ class PropertyController extends Controller
      */
     private function transformPropertyForDetail(Property $property): array
     {
+        $unitsCount = Unit::query()->where('property_id', $property->id)->count();
+        $occupiedUnitsCount = Unit::query()->where('property_id', $property->id)->where('status', Unit::STATUS_OCCUPIED)->count();
+        $activeRentersCount = Renter::query()->where('property_id', $property->id)->where('is_active', true)->count();
+        $pendingTransactionsCount = Transaction::query()
+            ->where('property_id', $property->id)
+            ->whereIn('status', [Transaction::STATUS_PENDING, Transaction::STATUS_OVERDUE])
+            ->count();
+
         return [
             'id' => $property->id,
             'name' => $property->name,
@@ -161,6 +172,13 @@ class PropertyController extends Controller
             'description' => $property->description,
             'cover_image' => $property->cover_image,
             'status' => $property->status,
+            'stats' => [
+                'units_count' => $unitsCount,
+                'occupied_units_count' => $occupiedUnitsCount,
+                'available_units_count' => max($unitsCount - $occupiedUnitsCount, 0),
+                'active_renters_count' => $activeRentersCount,
+                'pending_transactions_count' => $pendingTransactionsCount,
+            ],
             'propertyType' => $property->propertyType !== null ? [
                 'id' => $property->propertyType->id,
                 'name' => $property->propertyType->name,

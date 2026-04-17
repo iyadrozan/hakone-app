@@ -16,6 +16,14 @@ class DatabaseSeeder extends Seeder
     {
         $users = [
             [
+                'name' => 'Hakone Admin',
+                'email' => 'admin@hakone.id',
+                'password' => Hash::make('password'),
+                'role' => User::ROLE_ADMIN,
+                'phone' => '081347830022',
+                'avatar' => null,
+            ],
+            [
                 'name' => 'Angga Risky Setiawan',
                 'email' => 'angga@buildwithangga.com',
                 'password' => Hash::make('password'),

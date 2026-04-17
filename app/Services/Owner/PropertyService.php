@@ -21,6 +21,7 @@ class PropertyService
         return Property::query()
             ->byOwner($ownerId)
             ->with('propertyType')
+            ->withCount('units')
             ->latest('id')
             ->get();
     }
@@ -30,6 +31,7 @@ class PropertyService
         return Property::query()
             ->byOwner($ownerId)
             ->with('propertyType')
+            ->withCount('units')
             ->when(filled($search), function ($query) use ($search): void {
                 $query->where(function ($propertyQuery) use ($search): void {
                     $propertyQuery
